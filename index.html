@@ -316,6 +316,60 @@ const cards=[{t:'━━ อันดับชนะ ━━',d:'ชื่อผ�
 {t:'━━ อันดับแพ้ ━━',d:'ชื่อผู้เล่น = จำนวนแพ้',icon:'aoe'},...byL.slice(0,20).map((r,i)=>({t:`${i+1}. ${r.n} = ${r.l}`,d:'',icon:'aoe',on:r.u===myId}))];
 sheet('กระดานอันดับ PVP',rows.length?'':'ยังไม่มีผู้เล่นที่มีผลการแข่งขัน',cards)}
 catch(e){sheet('กระดานอันดับ PVP','โหลดอันดับไม่ได้: '+(e.code||e.message)+' (ตรวจ Rules ของ pvprank)',[{t:'ลองใหม่',d:'',icon:'aoe',btn:'โหลดใหม่',f:()=>pvpRank()}])}}
+async function claimMail(){const fb=window.firebase;if(!fb||!fb.apps.length||!fb.auth().currentUser)return 0;const uid=fb.auth().currentUser.uid,db=fb.database();
+const mail=(await db.ref('mail/'+uid).once('value')).val()||{},keys=Object.keys(mail);if(!keys.length)return 0;
+const g=keys.reduce((a,k)=>a+((mail[k]&&mail[k].g)||0),0);S.gold+=g;save();await Promise.all(keys.map(k=>db.ref('mail/'+uid+'/'+k).remove()));return g}
+function addItemBack(it){S.gi=S.gi||{};S.gi[it.id]=it;ITEMS[it.id]=it;S.inv.push(it.id);save()}
+async function mkt(tab,msg){tab=tab||'buy';const el=$('sheet');el.style.display='block';el.textContent='';menu=true;
+const add=(tag,text,p=el)=>{const e=document.createElement(tag);e.textContent=text;p.append(e);return e};
+add('button','✕ ปิด').onclick=()=>{el.style.display='none';town()};add('h2','ตลาดกลาง');
+if(!online||!myId){add('p','ต้องเชื่อมต่อออนไลน์ก่อนใช้ตลาดกลาง');return}
+add('p',msg||`Gold ${S.gold} | ค่าธรรมเนียมขาย 5%`);
+const db=firebase.database();
+const mail=(await db.ref('mail/'+myId).once('value')).val()||{},mk=Object.keys(mail),mg=mk.reduce((a,k)=>a+(mail[k].g||0),0);
+if(mk.length){const b=add('button',`รับเงินจากการขาย ${mg} G`);b.className='go';b.onclick=async()=>{const g=await claimMail().catch(()=>0);mkt('buy',g?'รับเงินแล้ว '+g+' G':'ไม่มีเงินรอรับ')}}
+const tb=document.createElement('div');tb.className='tabs';el.append(tb);
+[['buy','ของที่วางขาย'],['sell','ลงขายของ'],['mine','ของที่ฉันขาย']].forEach(([k,n])=>{const b=add('button',n,tb);if(tab==k)b.className='on';b.onclick=()=>mkt(k)});
+const grid=document.createElement('div');grid.className='grid';el.append(grid);
+if(tab=='buy'){const lst=(await db.ref('market').limitToLast(80).once('value')).val()||{};
+const rows=Object.entries(lst).filter(([id,v])=>v&&v.it).sort((a,b)=>b[1].ts-a[1].ts);
+if(!rows.length)add('small','ยังไม่มีของวางขาย',el);
+rows.forEach(([id,v])=>{const t=document.createElement('div');t.className='tile';t.style.borderColor=v.it.rc||'#6fb0ff';t.style.gridColumn='span 1';
+t.innerHTML=icon(SI[v.it.slot]||'atk');t.append(v.it.n);const x=document.createElement('small');x.textContent=`${v.it.rar} | ${v.p} G | ${v.s==myId?'ของคุณ':v.n}`;t.append(x);
+t.onclick=()=>{if(v.s==myId)return mkt('mine','นี่คือของที่คุณวางขาย');mktDetail(id,v,tab)};grid.append(t)})}
+if(tab=='mine'){const lst=(await db.ref('market').limitToLast(200).once('value')).val()||{};
+const mine=Object.entries(lst).filter(([id,v])=>v&&v.s==myId);if(!mine.length)add('small','ยังไม่มีของที่วางขาย',el);
+mine.forEach(([id,v])=>{const t=document.createElement('div');t.className='tile';t.style.borderColor=v.it.rc||'#6fb0ff';t.innerHTML=icon(SI[v.it.slot]||'atk');t.append(v.it.n);const x=document.createElement('small');x.textContent=`${v.it.rar} | ราคา ${v.p} G`;t.append(x);t.onclick=()=>mktDetail(id,v,tab);grid.append(t)})}
+if(tab=='sell'){const cand=S.inv.map(id=>({id,i:ITEMS[id]})).filter(x=>x.i&&x.i.rar&&!Object.values(S.eq||{}).includes(x.id)&&!lk(x.id));
+if(!cand.length)add('small','ไม่มีของที่ลงขายได้ (ต้องเป็นอุปกรณ์กาชา ไม่สวมและไม่ล็อก)',el);
+const sel=document.createElement('select');cand.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=`${x.i.n} (${x.i.rar})`;sel.append(o)});el.append(sel);
+const pr=document.createElement('input');pr.type='number';pr.placeholder='ราคาขาย (10 - 10,000,000 G)';pr.min=10;el.append(pr);
+const b=add('button','ลงขาย');b.className='go';b.onclick=()=>mktSell(sel.value,Math.floor(+pr.value))}
+}
+function mktDetail(id,v,tab){const el=$('sheet');const d=document.createElement('div');d.className='detail';d.innerHTML=`<b style="color:${v.it.rc||'#fff'}">${v.it.n}</b><small>${v.it.rar} | ${SLOT[v.it.slot]||''}</small><p>${detail(v.it)}</p><small>ผู้ขาย: ${v.n} | ราคา ${v.p} G</small>`;
+const r=document.createElement('div');r.className='row';d.append(r);
+if(v.s==myId){const c=document.createElement('button');c.textContent='ยกเลิกการขาย';c.onclick=()=>mktCancel(id);r.append(c)}
+else{const b=document.createElement('button');b.textContent='ซื้อ '+v.p+' G';b.className='go';b.onclick=()=>mktBuy(id);r.append(b)}
+el.append(d)}
+async function mktSell(id,price){const it=ITEMS[id];
+if(!(price>=10&&price<=10000000))return mkt('sell','ราคาต้องอยู่ระหว่าง 10 ถึง 10,000,000 G');
+if(!it||!S.inv.includes(id))return mkt('sell','ไม่พบไอเทม');
+if(Object.values(S.eq||{}).includes(id)||lk(id))return mkt('sell','ไอเทมนี้ล็อกหรือกำลังสวมอยู่');
+S.inv.splice(S.inv.indexOf(id),1);save();
+try{await firebase.database().ref('market').push({s:myId,n:name,p:price,it:Object.assign({},it),ts:Date.now()});mkt('mine','ลงขายแล้ว: '+it.n)}
+catch(e){S.inv.push(id);save();mkt('sell','ลงขายไม่สำเร็จ: '+(e.code||e.message))}}
+async function mktCancel(lid){const ref=firebase.database().ref('market/'+lid);let got=null;
+const r=await ref.transaction(v=>{if(!v||v.s!==myId)return;got=v;return null});
+if(!r.committed||!got)return mkt('mine','ยกเลิกไม่ได้ (อาจถูกซื้อไปแล้ว)');
+addItemBack(got.it);mkt('mine','ยกเลิกแล้ว คืนไอเทม '+got.it.n)}
+async function mktBuy(lid){const db=firebase.database(),ref=db.ref('market/'+lid);const cur=(await ref.once('value')).val();
+if(!cur)return mkt('buy','ไอเทมนี้ถูกซื้อหรือยกเลิกแล้ว');if(cur.s==myId)return mkt('buy','นี่คือของของคุณ');
+if(S.gold<cur.p)return mkt('buy','Gold ไม่พอ');bag();if(S.inv.length>=60)return mkt('buy','กระเป๋าเต็ม (60 ช่อง)');
+let got=null;const r=await ref.transaction(v=>{if(!v)return;got=v;return null});
+if(!r.committed||!got)return mkt('buy','ซื้อไม่สำเร็จ (มีคนซื้อไปก่อน)');
+S.gold-=got.p;addItemBack(got.it);
+db.ref('mail/'+got.s).push({g:Math.floor(got.p*.95),from:name,item:got.it.n,ts:Date.now()}).catch(()=>{});
+mkt('buy','ซื้อสำเร็จ: '+got.it.n)}
 function paint(w,h,draw){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'));return new THREE.CanvasTexture(cv)}
 function arena(){const flat=o=>new THREE.MeshBasicMaterial(Object.assign({fog:false},o)),add=(geo,m,x,y,z)=>{const q=new THREE.Mesh(geo,m);q.position.set(x,y,z);scene.add(q);return q};
 const floor=paint(512,512,c=>{const g=c.createRadialGradient(256,256,20,256,256,256);g.addColorStop(0,'#8ff4ff');g.addColorStop(.3,'#2478b8');g.addColorStop(1,'#08152f');c.fillStyle=g;c.fillRect(0,0,512,512);c.strokeStyle='#a6f6ff';
@@ -338,7 +392,7 @@ const ICON={neck:['#e0b04a','M12 4a5 5 0 00-5 5M12 4a5 5 0 015 5M7 9l5 9 5-9'],h
 ชาวบ้าน:['#a9742c','M5 8l5-5 6 6-5 5zM13 12l7 8'],นักรบขั้นต้น:['#d8602a','M4 20L20 4M20 20L4 4M3 16l5 5M16 21l5-5'],นักเวทย์ขั้นต้น:['#7a4fd0','M13 2c1 5 6 7 6 12a7 7 0 01-14 0c0-3 2-5 3-6 0 3 2 4 3 4-1-4 0-7 2-10z'],นักธนูขั้นต้น:['#3f8f3a','M3 21L20 4M13 4h7v7M3 15l6 6M7 3c8 1 13 6 14 14'],แทงค์ขั้นต้น:['#3567c4','M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z'],ฮีลเลอร์ขั้นต้น:['#e0568a','M12 5v14M5 12h14']};
 const icon=k=>`<svg viewBox="0 0 24 24" style="--c:${ICON[k][0]}"><path d="${ICON[k][1]}"/></svg>`;
 let sun,scene,cam,ren,me,target,others={},monster;
-function start(){Object.assign(ITEMS,S.gi||{});game.style.display='flex';const gift='';if(!scene){const v=$('view');scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(55,1,.3,220);ren=new THREE.WebGLRenderer({antialias:true});v.prepend(ren.domElement);
+function start(){Object.assign(ITEMS,S.gi||{});claimMail().then(g=>{if(g)town('ได้รับเงินจากตลาดกลาง '+g+' G')}).catch(()=>{});game.style.display='flex';const gift='';if(!scene){const v=$('view');scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(55,1,.3,220);ren=new THREE.WebGLRenderer({antialias:true});v.prepend(ren.domElement);
 ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;ren.setPixelRatio(Math.min(devicePixelRatio,2));world();
 target=new THREE.Vector3();ren.domElement.onpointerdown=e=>{if(foe)return;const r=ren.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);const p=new THREE.Vector3();if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),p)){if(at<0){target.set(p.x,0,p.z);resolve(target)}else{const c=PLACES[at].x;target.set(Math.max(c-5.8,Math.min(c+5.8,p.x)),0,Math.max(-4.8,Math.min(4.8,p.z)))}}};
 dress();connect();loop()}
@@ -363,7 +417,7 @@ if(at==1)b.push(['ซื้อยา',open(()=>shop('ร้านยา',[['ย�
 if(at==2)b.push(['ตีบวกอาวุธ',open(forge)]);if(at==3)b.push(['รับเควส',open(questBoard)]);
 if(at==4)MASTERS.forEach(j=>b.push([j,open(()=>master(j)),j]));
 b.push(['ทางออก',()=>go(-1)])}
-b.push(['เช็คอินรายวัน',()=>daily('d')],['เช็คอินรายเดือน',()=>daily('m')],['PVP',()=>{menu=true;pvpMenu()}],['กาชา',()=>{menu=true;gacha()}],['เควส',()=>{menu=true;questLog()}],['กิลด์',()=>guild()],['กระเป๋า',()=>inventory()],['ข้อมูล',()=>{menu=true;infoSheet()}],['ฉายา',()=>{menu=true;titles()}],['ปาร์ตี้',()=>{menu=true;party()}],['แต่งตัว',maker]);
+b.push(['เช็คอินรายวัน',()=>daily('d')],['เช็คอินรายเดือน',()=>daily('m')],['PVP',()=>{menu=true;pvpMenu()}],['ตลาดกลาง',()=>{menu=true;mkt('buy')}],['รับเงินตลาด',async()=>{const g=await claimMail().catch(()=>0);town(g?'รับเงินจากตลาดกลาง '+g+' G':'ยังไม่มีเงินรอรับ')}],['กาชา',()=>{menu=true;gacha()}],['เควส',()=>{menu=true;questLog()}],['กิลด์',()=>guild()],['กระเป๋า',()=>inventory()],['ข้อมูล',()=>{menu=true;infoSheet()}],['ฉายา',()=>{menu=true;titles()}],['ปาร์ตี้',()=>{menu=true;party()}],['แต่งตัว',maker]);
 const p=panel(note||(at<0?'แตะพื้นเพื่อเดิน เดินไปหน้าประตูเพื่อเข้าอาคาร':PLACES[at].n),b);
 const r=document.createElement('div');r.className='row';r.innerHTML='<input placeholder="พิมพ์แชท" maxlength="60"><button style="flex:0">ส่ง</button>';const i=r.firstChild;r.lastChild.onclick=()=>{say=i.value.trim();sayAt=Date.now();i.value='';send()};i.onkeydown=e=>{if(e.key=='Enter')r.lastChild.onclick()};p.append(r)}
 function go(i){const from=at;at=i;near=null;if(i<0){const d=PLACES[from].d;me.position.set(d[0],0,d[1]+.5)}else me.position.set(PLACES[i].x,0,3.5);target.copy(me.position);town();send()}
@@ -706,7 +760,7 @@ $('boss').style.display=foe?'block':'none';if(foe){const e=foe.units.filter(u=>!
 if(foe)foe.units.forEach((u,i)=>{if(!u.me&&u.hp>0)spot('u'+i,u.x,u.z,`${u.n}\n❤ ${u.hp}/${u.max}`,u.t=='boss'?1.5:-.6)});
 for(const id in others)if(!seen[id]){scene.remove(others[id].g);delete others[id]}
 for(const id in tags)if(!seen[id]){tags[id].remove();delete tags[id]}
-$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 32${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
+$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 34${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
 const c=$('mini').getContext('2d');c.fillStyle='#79b56a';c.fillRect(0,0,90,90);const dot=(x,z,col)=>{c.fillStyle=col;c.fillRect(45+x*3-2,45+z*3-2,5,5)};[[-8,-7],[8,-7],[-8,7],[8,7]].forEach(a=>dot(...a,'#555'));peers.forEach(p=>dot(+p.presence.x||0,+p.presence.z||0,'#fff'));const m=at>=0?{x:PLACES[at].d[0],z:PLACES[at].d[1]}:foe?foe.back:me.position;dot(m.x,m.z,'#c8413b');
 fxTick();ren.render(scene,cam)}
 </script></body></html>
