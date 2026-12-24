@@ -71,7 +71,8 @@ const ADMIN_UID=''; // รหัสผู้เล่นของผู้สร
 <script>
 const $=id=>document.getElementById(id),store={get(k){try{return JSON.parse(localStorage.getItem(k))}catch(e){return null}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
 const SKIN=['#f6d3b3','#d9a577','#a86f47','#6b432b'],HAIR=['#1c1714','#7a4a22','#e8c15a','#c8413b','#4a7bd0'],CLOTH=['#2f8f83','#c8413b','#4a62c0','#8a4fb0','#e09a2b','#333a44'];
-const OPT={g:['เพศ',['ชาย','หญิง']],skin:['สีผิว',['ขาว','แทน','น้ำผึ้ง','เข้ม']],hc:['สีผม',['ดำ','น้ำตาล','ทอง','แดง','ฟ้า']],hs:['ทรงผม',['สั้น','ยาว','ตั้ง','จุก']],c:['สีชุด',['เขียว','แดง','น้ำเงิน','ม่วง','ส้ม','ดำ']]};
+const HSN=[['สั้นเรียบ','ตั้งชี้','ผมเรียบแปล้','โมฮอว์ก','ซอยหน้าม้า','ยาวปรกหน้า'],['ยาวตรง','มวยจุก','หางม้า','ซอยยาว','ลอนดัด','มวยสูง']];
+const OPT={g:['เพศ',['ชาย','หญิง']],skin:['สีผิว',['ขาว','แทน','น้ำผึ้ง','เข้ม']],hc:['สีผม',['ดำ','น้ำตาล','ทอง','แดง','ฟ้า']],c:['สีชุด',['เขียว','แดง','น้ำเงิน','ม่วง','ส้ม','ดำ']]};
 const JOBS={ชาวบ้าน:[0,0,'ทุบแรง'],นักรบขั้นต้น:[8,20,'ฟันหนัก'],นักเวทย์ขั้นต้น:[12,0,'ลูกไฟ'],นักธนูขั้นต้น:[10,5,'ยิงคู่'],แทงค์ขั้นต้น:[3,60,'กระแทกโล่'],ฮีลเลอร์ขั้นต้น:[4,25,'ฟื้นฟู']};
 let name,S,online=null,peers=[],say='',sayAt=0,foe=null;
 const ADMIN_MAIL='addmin@primoland.app',SID=Math.random().toString(36).slice(2);let saveRef=null,kicked=false,busy=false;
@@ -87,8 +88,9 @@ saveRef.on('value',v=>{const x=v.val();if(x&&x.sid!==SID&&!kicked){kicked=true;i
 auth.style.display='none';S.look?start():maker()}
 catch(e){const c=String(e.code||e.message);msg.textContent=c.includes('email-already')?'มีชื่อนี้แล้ว':c.includes('operation-not-allowed')?'ยังไม่ได้เปิด Email/Password ใน Firebase':/credential|password|user-not-found/.test(c)?'ชื่อหรือรหัสไม่ถูกต้อง (บัญชีเก่าให้กดสมัครด้วยชื่อเดิม)':/permission/i.test(c)?'ตรวจ Rules ใน Firebase':'เชื่อมต่อไม่ได้: '+c}busy=false}
 function maker(){game.style.display='none';const m=$('maker');m.style.display='grid';const l=S.look||{age:18};
-m.innerHTML='<h2>ปรับแต่งตัวละคร</h2>'+Object.entries(OPT).map(([k,[t,o]])=>`<label class="row">${t}<select id="o_${k}">${o.map((x,i)=>`<option value="${i}" ${l[k]==i?'selected':''}>${x}</option>`).join('')}</select></label>`).join('')+`<label class="row">อายุ<input id="o_age" type="number" min="1" max="999" value="${+l.age||18}"></label><button class="go" id="ok">บันทึกตัวละคร</button>`;
-$('ok').onclick=()=>{S.look={age:+$('o_age').value||18,head:0,eye:0};for(const k in OPT)S.look[k]=+$('o_'+k).value;Object.assign(S,{lv:S.lv||1,xp:S.xp||0,gold:S.gold??100,pot:S.pot??3,w:S.w||0,kill:S.kill||0,job:S.job||'ชาวบ้าน'});save();m.style.display='none';start()}}
+m.innerHTML='<h2>ปรับแต่งตัวละคร</h2>'+Object.entries(OPT).map(([k,[t,o]])=>`<label class="row">${t}<select id="o_${k}">${o.map((x,i)=>`<option value="${i}" ${l[k]==i?'selected':''}>${x}</option>`).join('')}</select></label>`).join('')+`<label class="row">ทรงผม<select id="o_hs">${HSN[+(l.g||0)].map((x,i)=>`<option value="${i}" ${(l.hs|0)==i?'selected':''}>${x}</option>`).join('')}</select></label><label class="row">อายุ<input id="o_age" type="number" min="1" max="999" value="${+l.age||18}"></label><button class="go" id="ok">บันทึกตัวละคร</button>`;
+$('o_g').onchange=()=>{$('o_hs').innerHTML=HSN[+$('o_g').value].map((x,i)=>`<option value="${i}">${x}</option>`).join('')};
+$('ok').onclick=()=>{S.look={age:+$('o_age').value||18,head:0,eye:0,hs:+$('o_hs').value};for(const k in OPT)S.look[k]=+$('o_'+k).value;Object.assign(S,{lv:S.lv||1,xp:S.xp||0,gold:S.gold??100,pot:S.pot??3,w:S.w||0,kill:S.kill||0,job:S.job||'ชาวบ้าน'});save();m.style.display='none';start()}}
 const save=()=>{if(kicked)return;store.set('pl_'+name,S);if(saveRef)saveRef.set({d:JSON.stringify(S),sid:SID}).catch(e=>console.error(e))};
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.75});
 const put=(g,geo,c,x,y,z)=>{const m=new THREE.Mesh(geo,mat(c));texture(m,geo,c);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;g.add(m);return m};
@@ -122,10 +124,18 @@ for(const d of[-1,1]){soft(h,.045,sk,d*.185,-.01,0,.5,1,.8);const e=l.eye==1?.5:
 soft(h,.026,sk,0,-.045,.19,.75,1.3,.9);soft(h,.035,'#a8505a',0,-.103,.162,1.15,.28,.5);
 const cap=put(h,new THREE.SphereGeometry(.212,24,18,0,6.3,0,1.6),hc,0,.028,-.014);cap.rotation.x=-.55;cap.scale.set(hs[0],hs[1],1.03);
 for(let i=0;i<5;i++){const m=soft(h,.07,hc,-.13+i*.062,.165-Math.abs(i-2)*.012,.14,.65,1.15,.45);m.rotation.z=-.55}
-if(l.hs==0)soft(h,.17,hc,0,.02,-.07,1.1,1.1,1);
-if(l.hs==1){lathe(h,[[0,-.62],[.14,-.55],[.2,-.25],[.215,.02],[.1,.16]],hc,0,0,-.07).scale.z=.6;for(const d of[-1,1])soft(h,.07,hc,d*.19,-.16,.02,.55,2.7,.7)}
-if(l.hs==2)for(let i=0;i<7;i++){const a=i*.9,m=soft(h,.07,hc,Math.cos(a)*.11,.22,Math.sin(a)*.11-.03,.55,1.7,.55);m.rotation.set(Math.sin(a)*.5,0,-Math.cos(a)*.5)}
-if(l.hs==3){soft(h,.1,hc,0,.16,-.18,1,1,1);soft(h,.085,hc,0,-.1,-.27,.8,2.8,.8).rotation.x=.25}
+
+const HK=f?['long','bun','tail','longFringe','ringlet','bunTop']:['short','spike','slick','mohawk','fringe','long'],hk=HK[(l.hs|0)%6];
+if(['short','fringe','slick'].includes(hk))soft(h,.17,hc,0,.02,-.07,1.1,1.1,1);
+if(hk=='slick')lathe(h,[[0,-.6],[.15,-.5],[.21,-.2],[.2,.04],[0,.1]],hc,0,.02,-.06).scale.z=.55;
+if(hk=='fringe'||hk=='longFringe')for(let i=0;i<5;i++)soft(h,.06,hc,-.12+i*.06,.2-Math.abs(i-2)*.02,.2,.65,1.1,.5);
+if(hk=='long'||hk=='longFringe'){lathe(h,[[0,-.62],[.14,-.55],[.2,-.25],[.215,.02],[.1,.16]],hc,0,0,-.07).scale.z=.6;for(const d of[-1,1])soft(h,.07,hc,d*.19,-.16,.02,.55,2.7,.7)}
+if(hk=='spike')for(let i=0;i<7;i++){const a=i*.9,m=soft(h,.07,hc,Math.cos(a)*.11,.22,Math.sin(a)*.11-.03,.55,1.7,.55);m.rotation.set(Math.sin(a)*.5,0,-Math.cos(a)*.5)}
+if(hk=='mohawk')for(let i=0;i<5;i++)soft(h,.075,hc,0,.2+i*.01,-.2+i*.1,.6,1.2,.7);
+if(hk=='bun')soft(h,.13,hc,0,.25,-.18,1,1,1);
+if(hk=='bunTop')soft(h,.14,hc,0,.36,-.1,1,1,1);
+if(hk=='tail'){soft(h,.1,hc,0,-.2,-.4,.7,2.2,.7);soft(h,.13,hc,0,.2,-.25,1,1,1)}
+if(hk=='ringlet')for(let i=0;i<8;i++){const a=i*.785,m=soft(h,.09,hc,Math.cos(a)*.2,.05,Math.sin(a)*.2-.04,.7,1.2,.7);m.rotation.set(0,0,-Math.cos(a)*.6)}
 const cape=put(g,new THREE.CylinderGeometry(f?.22:.28,f?.34:.42,1.05,20,1,true,2.1,2.1),'#7d2238',0,1.33,-.03);cape.material.side=THREE.DoubleSide;
 if(j.startsWith('นักรบ')){const t=put(h,new THREE.TorusGeometry(.2,.025,8,28),steel,0,.09,0);t.rotation.x=1.45;soft(h,.04,'#c0304a',0,.1,.2,1,1,.5)}
 if(j.startsWith('นักเวทย์')){lathe(h,[[.42,0],[.2,.04],[.17,.16],[.1,.4],[0,.58]],'#35286e',0,.13,-.02).material.side=THREE.DoubleSide;soft(g,.09,'#b07cff',.6,2.1,0,1,1.4,1).material.emissive.set('#6a35c0')}
@@ -170,8 +180,8 @@ for(let i=0;i<17;i++){const a=3.3+i/16*2.82,r=21+i%2*1.8,h=3.2+i%3,g=new THREE.G
 box(scene,3.4,10,3.4,'#8d8f98',0,5,-19.5);box(scene,3.9,.4,3.9,'#f6e7c8',0,10.1,-19.5);put(scene,new THREE.ConeGeometry(3,4,4),'#4a62c0',0,12.3,-19.5).rotation.y=.785;
 const face=cyl(scene,1.1,1.1,.1,'#fff4d6',0,8.3,-17.75,32);face.rotation.x=1.571;box(scene,.1,.8,.06,'#22253a',0,8.65,-17.65);box(scene,.6,.1,.06,'#22253a',.25,8.3,-17.65);
 for(const x of[-13.5,13.5])for(const z of[-6,0,6,11])tree(x*1.08,z,1)}
-function world(){scene.add(new THREE.HemisphereLight('#eaf6ff','#5c6b4a',.75));
-sun=new THREE.DirectionalLight('#fff0d0',.7);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18});scene.add(sun,sun.target);
+function world(){scene.add(new THREE.HemisphereLight('#dff0ff','#4a5a3c',.9));const fill=new THREE.DirectionalLight('#bcd8ff',.35);fill.position.set(-10,8,-6);scene.add(fill);
+sun=new THREE.DirectionalLight('#fff3dc',1.05);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0006;sun.shadow.normalBias=.02;Object.assign(sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18});scene.add(sun,sun.target);
 box(scene,70,1,70,'#6fb863',0,-.51,0);box(scene,3.2,.02,32,'#e3cf9a',0,.01,0);box(scene,26,.02,2.4,'#e3cf9a',0,.015,0);cyl(scene,4.5,4.5,.03,'#cfc6b4',0,.02,0,32);
 for(let i=0;i<14;i++){const a=i/14*6.283,r=33+i%3*3,h=9+i%4*3;put(scene,new THREE.ConeGeometry(11,h,9),'#6d8aa0',Math.cos(a)*r,h/2-1,Math.sin(a)*r).castShadow=false}for(let i=0;i<220;i++){const x=(i*73%311)/10-15.5,z=(i*131%293)/10-14.5;if(Math.abs(x)>2.2&&Math.abs(z)>2)put(scene,new THREE.ConeGeometry(.07,.3,4),'#4f9a48',x,.12,z)}scene.fog=new THREE.Fog('#9fd4ee',24,60);
 [[-8,-7,'#d9483b'],[8,-7,'#4a62c0'],[-8,7,'#e8952b'],[8,7,'#8a4fb0']].forEach(a=>house(...a));house(0,-12.5,'#2f8f83',1.3);interiors();{const m=mon('snow');m.position.set(3,0,-3.5);scene.add(m)}
@@ -203,7 +213,7 @@ const ICON={head:['#8d97ab','M4 17v-5a8 8 0 0116 0v5zM12 4v8'],body:['#b0243c','
 const icon=k=>`<svg viewBox="0 0 24 24" style="--c:${ICON[k][0]}"><path d="${ICON[k][1]}"/></svg>`;
 let sun,scene,cam,ren,me,target,others={},monster;
 function start(){game.style.display='flex';const gift='';if(!scene){const v=$('view');scene=new THREE.Scene();cam=new THREE.PerspectiveCamera(55,1,.1,200);ren=new THREE.WebGLRenderer({antialias:true});v.prepend(ren.domElement);
-ren.shadowMap.enabled=true;ren.setPixelRatio(Math.min(devicePixelRatio,2));world();
+ren.shadowMap.enabled=true;ren.shadowMap.type=THREE.PCFSoftShadowMap;ren.toneMapping=THREE.ACESFilmicToneMapping;ren.toneMappingExposure=1.15;ren.outputEncoding=THREE.sRGBEncoding;ren.setPixelRatio(Math.min(devicePixelRatio,2));world();
 target=new THREE.Vector3();ren.domElement.onpointerdown=e=>{if(foe)return;const r=ren.domElement.getBoundingClientRect(),ray=new THREE.Raycaster();ray.setFromCamera({x:(e.clientX-r.left)/r.width*2-1,y:-(e.clientY-r.top)/r.height*2+1},cam);const p=new THREE.Vector3();if(ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0,1,0),0),p)){const c=at<0?0:PLACES[at].x,hx=at<0?14:5.8,hz=at<0?14:4.8;target.set(Math.max(c-hx,Math.min(c+hx,p.x)),0,Math.max(-hz,Math.min(hz,p.z)))}};
 dress();connect();loop()}
 else dress();town(gift)}
@@ -381,7 +391,7 @@ $('boss').style.display=foe?'block':'none';if(foe){const e=foe.units.filter(u=>!
 if(foe)foe.units.forEach((u,i)=>{if(!u.me&&u.hp>0)spot('u'+i,u.x,u.z,`${u.n}\n❤ ${u.hp}/${u.max}`,u.t=='boss'?1.5:-.6)});
 for(const id in others)if(!seen[id]){scene.remove(others[id].g);delete others[id]}
 for(const id in tags)if(!seen[id]){tags[id].remove();delete tags[id]}
-$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nรุ่น 8${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
+$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nรุ่น 9${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
 const c=$('mini').getContext('2d');c.fillStyle='#79b56a';c.fillRect(0,0,90,90);const dot=(x,z,col)=>{c.fillStyle=col;c.fillRect(45+x*3-2,45+z*3-2,5,5)};[[-8,-7],[8,-7],[-8,7],[8,7]].forEach(a=>dot(...a,'#555'));peers.forEach(p=>dot(+p.presence.x||0,+p.presence.z||0,'#fff'));const m=at>=0?{x:PLACES[at].d[0],z:PLACES[at].d[1]}:foe?foe.back:me.position;dot(m.x,m.z,'#c8413b');
 fxTick();ren.render(scene,cam)}
 </script></body></html>
