@@ -358,18 +358,21 @@ if(Object.values(S.eq||{}).includes(id)||lk(id))return mkt('sell','ไอเท�
 S.inv.splice(S.inv.indexOf(id),1);save();
 try{await firebase.database().ref('market').push({s:myId,n:name,p:price,it:Object.assign({},it),ts:Date.now()});mkt('mine','ลงขายแล้ว: '+it.n)}
 catch(e){S.inv.push(id);save();mkt('sell','ลงขายไม่สำเร็จ: '+(e.code||e.message))}}
-async function mktCancel(lid){const ref=firebase.database().ref('market/'+lid);let got=null;
-const r=await ref.transaction(v=>{if(!v||v.s!==myId)return;got=v;return null});
-if(!r.committed||!got)return mkt('mine','ยกเลิกไม่ได้ (อาจถูกซื้อไปแล้ว)');
-addItemBack(got.it);mkt('mine','ยกเลิกแล้ว คืนไอเทม '+got.it.n)}
-async function mktBuy(lid){const db=firebase.database(),ref=db.ref('market/'+lid);const cur=(await ref.once('value')).val();
-if(!cur)return mkt('buy','ไอเทมนี้ถูกซื้อหรือยกเลิกแล้ว');if(cur.s==myId)return mkt('buy','นี่คือของของคุณ');
+async function lockListing(lid,who){const r=await firebase.database().ref('market/'+lid+'/c').transaction(c=>c===null?who:undefined);return r.committed}
+async function mktCancel(lid){const db=firebase.database(),ref=db.ref('market/'+lid);
+const cur=(await ref.once('value')).val();if(!cur||!cur.it)return mkt('mine','รายการนี้ถูกซื้อหรือยกเลิกไปแล้ว');if(cur.s!=myId)return mkt('mine','นี่ไม่ใช่รายการของคุณ');
+if(!(await lockListing(lid,'x:'+myId)))return mkt('mine','ยกเลิกไม่ได้ ตอนนี้มีคนกำลังซื้ออยู่');
+const data=(await ref.once('value')).val();if(!data||!data.it){await ref.remove();return mkt('mine','รายการนี้ถูกซื้อหรือยกเลิกไปแล้ว')}
+await ref.remove();addItemBack(data.it);mkt('mine','ยกเลิกแล้ว คืนไอเทม '+data.it.n)}
+async function mktBuy(lid){const db=firebase.database(),ref=db.ref('market/'+lid);
+const cur=(await ref.once('value')).val();if(!cur||!cur.it)return mkt('buy','ไอเทมนี้ถูกซื้อหรือยกเลิกแล้ว');if(cur.s==myId)return mkt('buy','นี่คือของของคุณ');
 if(S.gold<cur.p)return mkt('buy','Gold ไม่พอ');bag();if(S.inv.length>=60)return mkt('buy','กระเป๋าเต็ม (60 ช่อง)');
-let got=null;const r=await ref.transaction(v=>{if(!v)return;got=v;return null});
-if(!r.committed||!got)return mkt('buy','ซื้อไม่สำเร็จ (มีคนซื้อไปก่อน)');
-S.gold-=got.p;addItemBack(got.it);
-db.ref('mail/'+got.s).push({g:Math.floor(got.p*.95),from:name,item:got.it.n,ts:Date.now()}).catch(()=>{});
-mkt('buy','ซื้อสำเร็จ: '+got.it.n)}
+if(!(await lockListing(lid,'b:'+myId)))return mkt('buy','ซื้อไม่สำเร็จ มีคนซื้อหรือยกเลิกไปก่อน');
+const data=(await ref.once('value')).val();if(!data||!data.it){await ref.remove();return mkt('buy','ไอเทมนี้ถูกซื้อหรือยกเลิกแล้ว')}
+try{await ref.remove()}catch(e){await ref.child('c').remove();return mkt('buy','ซื้อไม่สำเร็จ ลองใหม่อีกครั้ง')}
+S.gold-=data.p;addItemBack(data.it);
+db.ref('mail/'+data.s).push({g:Math.floor(data.p*.95),from:name,item:data.it.n,ts:Date.now()}).catch(()=>{});
+mkt('buy','ซื้อสำเร็จ: '+data.it.n+' (ไอเทมอยู่ในกระเป๋าแล้ว)')}
 function paint(w,h,draw){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'));return new THREE.CanvasTexture(cv)}
 function arena(){const flat=o=>new THREE.MeshBasicMaterial(Object.assign({fog:false},o)),add=(geo,m,x,y,z)=>{const q=new THREE.Mesh(geo,m);q.position.set(x,y,z);scene.add(q);return q};
 const floor=paint(512,512,c=>{const g=c.createRadialGradient(256,256,20,256,256,256);g.addColorStop(0,'#8ff4ff');g.addColorStop(.3,'#2478b8');g.addColorStop(1,'#08152f');c.fillStyle=g;c.fillRect(0,0,512,512);c.strokeStyle='#a6f6ff';
@@ -760,7 +763,7 @@ $('boss').style.display=foe?'block':'none';if(foe){const e=foe.units.filter(u=>!
 if(foe)foe.units.forEach((u,i)=>{if(!u.me&&u.hp>0)spot('u'+i,u.x,u.z,`${u.n}\n❤ ${u.hp}/${u.max}`,u.t=='boss'?1.5:-.6)});
 for(const id in others)if(!seen[id]){scene.remove(others[id].g);delete others[id]}
 for(const id in tags)if(!seen[id]){tags[id].remove();delete tags[id]}
-$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 34${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
+$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 35${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
 const c=$('mini').getContext('2d');c.fillStyle='#79b56a';c.fillRect(0,0,90,90);const dot=(x,z,col)=>{c.fillStyle=col;c.fillRect(45+x*3-2,45+z*3-2,5,5)};[[-8,-7],[8,-7],[-8,7],[8,7]].forEach(a=>dot(...a,'#555'));peers.forEach(p=>dot(+p.presence.x||0,+p.presence.z||0,'#fff'));const m=at>=0?{x:PLACES[at].d[0],z:PLACES[at].d[1]}:foe?foe.back:me.position;dot(m.x,m.z,'#c8413b');
 fxTick();ren.render(scene,cam)}
 </script></body></html>
