@@ -56,7 +56,7 @@ button[data-i]::before{content:attr(data-i);display:block;font-size:20px}
 <input id="u" placeholder="ชื่อผู้ใช้" maxlength="14">
 <div class="row"><input id="pw" type="password" placeholder="รหัสผ่าน"><button style="flex:0" onclick="pw.type=pw.type=='password'?'text':'password'">ดูรหัส</button></div>
 <button class="go" onclick="auth_(false)">เข้าสู่ระบบ</button><button onclick="auth_(true)">สมัครสมาชิก</button>
-<small id="msg">บัญชีเก็บในเครื่องนี้เท่านั้น อย่าใช้รหัสผ่านจริง</small></div>
+<small id="msg">บัญชีเดียวใช้ได้ทั้ง PC และมือถือ รหัสอย่างน้อย 6 ตัว</small></div>
 <div id="maker" class="box" style="display:none"></div>
 <div id="sheet"></div><div id="game"><div id="view"><div id="hud"></div><canvas id="mini" width="90" height="90"></canvas><div id="tags"></div><div id="turn"></div><div id="boss"><span></span><i><b></b></i></div></div><div id="panel"></div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
@@ -74,14 +74,22 @@ const SKIN=['#f6d3b3','#d9a577','#a86f47','#6b432b'],HAIR=['#1c1714','#7a4a22','
 const OPT={g:['เพศ',['ชาย','หญิง']],skin:['สีผิว',['ขาว','แทน','น้ำผึ้ง','เข้ม']],hc:['สีผม',['ดำ','น้ำตาล','ทอง','แดง','ฟ้า']],hs:['ทรงผม',['สั้น','ยาว','ตั้ง','จุก']],c:['สีชุด',['เขียว','แดง','น้ำเงิน','ม่วง','ส้ม','ดำ']]};
 const JOBS={ชาวบ้าน:[0,0,'ทุบแรง'],นักรบขั้นต้น:[8,20,'ฟันหนัก'],นักเวทย์ขั้นต้น:[12,0,'ลูกไฟ'],นักธนูขั้นต้น:[10,5,'ยิงคู่'],แทงค์ขั้นต้น:[3,60,'กระแทกโล่'],ฮีลเลอร์ขั้นต้น:[4,25,'ฟื้นฟู']};
 let name,S,online=null,peers=[],say='',sayAt=0,foe=null;
-async function auth_(reg){const n=u.value.trim(),p=pw.value;if(n.length<3||p.length<4)return msg.textContent='ชื่ออย่างน้อย 3 ตัว รหัสอย่างน้อย 4 ตัว';
-const h=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(n+':'+p)))).join('.');let a=store.get('pl_'+n);
-if(reg){if(a)return msg.textContent='มีชื่อนี้แล้ว';a={h};store.set('pl_'+n,a)}else if(!a||a.h!==h)return msg.textContent='ชื่อหรือรหัสไม่ถูกต้อง';
-name=n;S=a;auth.style.display='none';S.look?start():maker()}
+const ADMIN_MAIL='addmin@primoland.app',SID=Math.random().toString(36).slice(2);let saveRef=null,kicked=false,busy=false;
+const hex=async t=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(t))),b=>b.toString(16).padStart(2,'0')).join('');
+async function auth_(reg){let n=u.value.trim();const p=pw.value;if(busy)return;if(n.length<3||p.length<6)return msg.textContent='ชื่ออย่างน้อย 3 ตัว รหัสอย่างน้อย 6 ตัว';
+const low=n.toLowerCase(),admin=low==='addmin';if(reg&&/a+d+m+i+n/i.test(low.replace(/[^a-z]/g,'')))return msg.textContent='ชื่อนี้สงวนไว้สำหรับผู้สร้างเกม';
+busy=true;msg.textContent='กำลังเชื่อมต่อ...';try{if(!firebase.apps.length)firebase.initializeApp(FIREBASE_CONFIG);
+const mail=admin?ADMIN_MAIL:'u'+(await hex(low)).slice(0,32)+'@primoland.app',a=firebase.auth(),cred=await(reg?a.createUserWithEmailAndPassword(mail,p):a.signInWithEmailAndPassword(mail,p));
+saveRef=firebase.database().ref('saves/'+cred.user.uid);const old=(await saveRef.once('value')).val();
+const local=store.get('pl_'+n);S=old&&old.d?JSON.parse(old.d):local||{};delete S.h_;name=admin?'Addmin':(S.name||n);S.name=name;owner=admin;if(admin&&!S.title)S.title='Addmin';
+await saveRef.set({d:JSON.stringify(S),sid:SID});
+saveRef.on('value',v=>{const x=v.val();if(x&&x.sid!==SID&&!kicked){kicked=true;if(myRef)myRef.onDisconnect().cancel();firebase.database().goOffline();document.body.textContent='บัญชีนี้เข้าเล่นจากเครื่องอื่นแล้ว รีเฟรชหน้าเพื่อกลับมาเล่นที่เครื่องนี้'}});
+auth.style.display='none';S.look?start():maker()}
+catch(e){const c=String(e.code||e.message);msg.textContent=c.includes('email-already')?'มีชื่อนี้แล้ว':c.includes('operation-not-allowed')?'ยังไม่ได้เปิด Email/Password ใน Firebase':/credential|password|user-not-found/.test(c)?'ชื่อหรือรหัสไม่ถูกต้อง (บัญชีเก่าให้กดสมัครด้วยชื่อเดิม)':/permission/i.test(c)?'ตรวจ Rules ใน Firebase':'เชื่อมต่อไม่ได้: '+c}busy=false}
 function maker(){game.style.display='none';const m=$('maker');m.style.display='grid';const l=S.look||{age:18};
 m.innerHTML='<h2>ปรับแต่งตัวละคร</h2>'+Object.entries(OPT).map(([k,[t,o]])=>`<label class="row">${t}<select id="o_${k}">${o.map((x,i)=>`<option value="${i}" ${l[k]==i?'selected':''}>${x}</option>`).join('')}</select></label>`).join('')+`<label class="row">อายุ<input id="o_age" type="number" min="1" max="999" value="${+l.age||18}"></label><button class="go" id="ok">บันทึกตัวละคร</button>`;
 $('ok').onclick=()=>{S.look={age:+$('o_age').value||18,head:0,eye:0};for(const k in OPT)S.look[k]=+$('o_'+k).value;Object.assign(S,{lv:S.lv||1,xp:S.xp||0,gold:S.gold??100,pot:S.pot??3,w:S.w||0,kill:S.kill||0,job:S.job||'ชาวบ้าน'});save();m.style.display='none';start()}}
-const save=()=>store.set('pl_'+name,S);
+const save=()=>{if(kicked)return;store.set('pl_'+name,S);if(saveRef)saveRef.set({d:JSON.stringify(S),sid:SID}).catch(e=>console.error(e))};
 const mat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.75});
 const put=(g,geo,c,x,y,z)=>{const m=new THREE.Mesh(geo,mat(c));texture(m,geo,c);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;g.add(m);return m};
 const TEX={'#6fb863':['grass',1.5],'#e3cf9a':['stone',2],'#cfc6b4':['stone',2],'#8d8f98':['stone',1.5],'#f6e7c8':['plaster',2],'#8a5a36':['wood',2],'#d9483b':['tile',1.4],'#4a62c0':['tile',1.4],'#e8952b':['tile',1.4],'#8a4fb0':['tile',1.4],'#2f8f83':['tile',1.4]},cache={};
@@ -345,8 +353,8 @@ btn.push([`ยา (${S.pot})`,()=>{if(!S.pot)return mine(b,'ยาหมด',don
 if(es.length>1)es.forEach(t=>btn.push([(t===b.t?'🎯 ':'เล็ง ')+t.n,()=>{b.t=t;mine(b,log,done)}]));status(log+' | ตาของคุณ',btn)}
 function end(t){const b=foe;if(!b)return;if(!b.mirror){S.bots=b.units.filter(u=>u.bot&&u.hp>0).length;push(b,'',t,t)}else menu=false;b.units.forEach(u=>{if(!u.me)scene.remove(u.m)});me.position.copy(b.back);target.copy(b.back);foe=null;$('panel').style.whiteSpace='';$('panel').className='';save();town(t)}
 let myRef=null,myId='',sent='';
-async function connect(){if(!FIREBASE_CONFIG.apiKey||!window.firebase)return;try{firebase.initializeApp(FIREBASE_CONFIG);
-myId=(await firebase.auth().signInAnonymously()).user.uid;owner=!!ADMIN_UID&&myId===ADMIN_UID;const db=firebase.database(),all=db.ref('players');myRef=all.child(myId);
+async function connect(){if(!FIREBASE_CONFIG.apiKey||!window.firebase)return;try{
+myId=firebase.auth().currentUser.uid;const db=firebase.database(),all=db.ref('players');myRef=all.child(myId);
 db.ref('.info/connected').on('value',v=>{if(v.val()){myRef.onDisconnect().remove();firebase.database().ref('battles/'+myId+'/state').onDisconnect().remove();sent='';online=true;send()}else online=null});
 all.on('value',v=>{peers=Object.entries(v.val()||{}).filter(([k,p])=>k!==myId&&p&&p.look).slice(0,30).map(([k,p])=>({peer:k,presence:p}))},()=>{online=null;peers=[]})}catch(e){console.error(e);online=null}}
 function send(){if(!online||!myRef)return;const d=JSON.stringify({name,job:S.job,look:S.look,w:S.w,eq:S.eq||{},guild:S.guild||'',pt,title:tname(),st:{hp:maxHp(),atk:atk(),spd:13+wear('spd'),sk:[0,1,2].map(slv)},x:foe?foe.back.x:me.position.x,z:foe?foe.back.z:me.position.z,say:Date.now()-sayAt<6000?say:''});if(d!==sent){sent=d;myRef.set(JSON.parse(d)).catch(()=>{sent=''})}}
@@ -372,7 +380,7 @@ $('boss').style.display=foe?'block':'none';if(foe){const e=foe.units.filter(u=>!
 if(foe)foe.units.forEach((u,i)=>{if(!u.me&&u.hp>0)spot('u'+i,u.x,u.z,`${u.n}\n❤ ${u.hp}/${u.max}`,u.t=='boss'?1.5:-.6)});
 for(const id in others)if(!seen[id]){scene.remove(others[id].g);delete others[id]}
 for(const id in tags)if(!seen[id]){tags[id].remove();delete tags[id]}
-$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nรุ่น 6${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
+$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nรุ่น 7${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
 const c=$('mini').getContext('2d');c.fillStyle='#79b56a';c.fillRect(0,0,90,90);const dot=(x,z,col)=>{c.fillStyle=col;c.fillRect(45+x*3-2,45+z*3-2,5,5)};[[-8,-7],[8,-7],[-8,7],[8,7]].forEach(a=>dot(...a,'#555'));peers.forEach(p=>dot(+p.presence.x||0,+p.presence.z||0,'#fff'));const m=at>=0?{x:PLACES[at].d[0],z:PLACES[at].d[1]}:foe?foe.back:me.position;dot(m.x,m.z,'#c8413b');
 fxTick();ren.render(scene,cam)}
 </script></body></html>
