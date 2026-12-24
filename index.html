@@ -309,11 +309,13 @@ function pvpEnd(b,aWon){b.win={pvp:1,aWon};const label=aWon?'ทีม A ชน�
 const myA=!!b.units[0].a;pvpReward(myA===aWon);end(myA===aWon?'ชนะ PVP!':'แพ้ PVP')}
 function pvpReward(won){const db=firebase.database();if(myId)db.ref('pvprank/'+myId).transaction(v=>{v=v||{n:name,w:0,l:0};v.n=name;if(won)v.w++;else v.l++;return v}).catch(()=>{});
 S.gold+=won?300:50;S.xp+=won?40:15;while(S.xp>=S.lv*60){S.xp-=S.lv*60;S.lv++;S.ap=(S.ap||0)+3}save()}
-async function pvpRank(){const db=firebase.database(),v=(await db.ref('pvprank').limitToLast(100).once('value')).val()||{},rows=Object.entries(v).map(([u,x])=>({u,n:x.n||'?',w:x.w||0,l:x.l||0}));
+async function pvpRank(){sheet('กระดานอันดับ PVP','กำลังโหลด...',[]);
+try{const v=(await firebase.database().ref('pvprank').limitToLast(100).once('value')).val()||{},rows=Object.entries(v).map(([u,x])=>({u,n:(x&&x.n)||'?',w:(x&&x.w)||0,l:(x&&x.l)||0}));
 const byW=rows.slice().sort((a,b)=>b.w-a.w||b.l-a.l),byL=rows.slice().sort((a,b)=>b.l-a.l||b.w-a.w);
-const cards=[{t:'━━ อันดับชนะ ━━',d:'เรียงจากชนะมากไปน้อย',icon:'atk'},...byW.slice(0,20).map((r,i)=>({t:`${i+1}. ${r.n}`,d:`ชนะ ${r.w} | แพ้ ${r.l}`,icon:'atk',on:r.u===myId})),
-{t:'━━ อันดับแพ้ ━━',d:'เรียงจากแพ้มากไปน้อย',icon:'aoe'},...byL.slice(0,20).map((r,i)=>({t:`${i+1}. ${r.n}`,d:`แพ้ ${r.l} | ชนะ ${r.w}`,icon:'aoe',on:r.u===myId}))];
-sheet('กระดานอันดับ PVP','',cards.length>2?cards:[{t:'ยังไม่มีข้อมูล',d:'ไปแข่ง PVP ก่อน'}].concat([]))}
+const cards=[{t:'━━ อันดับชนะ ━━',d:'ชื่อผู้เล่น = จำนวนชนะ',icon:'atk'},...byW.slice(0,20).map((r,i)=>({t:`${i+1}. ${r.n} = ${r.w}`,d:'',icon:'atk',on:r.u===myId})),
+{t:'━━ อันดับแพ้ ━━',d:'ชื่อผู้เล่น = จำนวนแพ้',icon:'aoe'},...byL.slice(0,20).map((r,i)=>({t:`${i+1}. ${r.n} = ${r.l}`,d:'',icon:'aoe',on:r.u===myId}))];
+sheet('กระดานอันดับ PVP',rows.length?'':'ยังไม่มีผู้เล่นที่มีผลการแข่งขัน',cards)}
+catch(e){sheet('กระดานอันดับ PVP','โหลดอันดับไม่ได้: '+(e.code||e.message)+' (ตรวจ Rules ของ pvprank)',[{t:'ลองใหม่',d:'',icon:'aoe',btn:'โหลดใหม่',f:()=>pvpRank()}])}}
 function paint(w,h,draw){const cv=document.createElement('canvas');cv.width=w;cv.height=h;draw(cv.getContext('2d'));return new THREE.CanvasTexture(cv)}
 function arena(){const flat=o=>new THREE.MeshBasicMaterial(Object.assign({fog:false},o)),add=(geo,m,x,y,z)=>{const q=new THREE.Mesh(geo,m);q.position.set(x,y,z);scene.add(q);return q};
 const floor=paint(512,512,c=>{const g=c.createRadialGradient(256,256,20,256,256,256);g.addColorStop(0,'#8ff4ff');g.addColorStop(.3,'#2478b8');g.addColorStop(1,'#08152f');c.fillStyle=g;c.fillRect(0,0,512,512);c.strokeStyle='#a6f6ff';
@@ -704,7 +706,7 @@ $('boss').style.display=foe?'block':'none';if(foe){const e=foe.units.filter(u=>!
 if(foe)foe.units.forEach((u,i)=>{if(!u.me&&u.hp>0)spot('u'+i,u.x,u.z,`${u.n}\n❤ ${u.hp}/${u.max}`,u.t=='boss'?1.5:-.6)});
 for(const id in others)if(!seen[id]){scene.remove(others[id].g);delete others[id]}
 for(const id in tags)if(!seen[id]){tags[id].remove();delete tags[id]}
-$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 31${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
+$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 32${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
 const c=$('mini').getContext('2d');c.fillStyle='#79b56a';c.fillRect(0,0,90,90);const dot=(x,z,col)=>{c.fillStyle=col;c.fillRect(45+x*3-2,45+z*3-2,5,5)};[[-8,-7],[8,-7],[-8,7],[8,7]].forEach(a=>dot(...a,'#555'));peers.forEach(p=>dot(+p.presence.x||0,+p.presence.z||0,'#fff'));const m=at>=0?{x:PLACES[at].d[0],z:PLACES[at].d[1]}:foe?foe.back:me.position;dot(m.x,m.z,'#c8413b');
 fxTick();ren.render(scene,cam)}
 </script></body></html>
