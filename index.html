@@ -303,10 +303,26 @@ const r=document.createElement('div');r.className='row';r.innerHTML='<input plac
 function go(i){const from=at;at=i;near=null;if(i<0){const d=PLACES[from].d;me.position.set(d[0],0,d[1]+.5)}else me.position.set(PLACES[i].x,0,3.5);target.copy(me.position);town();send()}
 function shop(title,items,m){panel(m||title,items.map(([n,cost,f])=>[n,()=>{if(S.gold<cost)return shop(title,items,'Gold ไม่พอ');S.gold-=cost;f();save();dress();shop(title,items,'ซื้อแล้ว: '+n)}]).concat([back]))}
 const ELEMS=['ธาตุดิน','ธาตุน้ำ','ธาตุลม','ธาตุไฟ'];
-function forge(m){qInit();const n=S.plus||0,cost=(n+1)*100,cards=[];
-cards.push(S.w&&n<5?{t:`ตีบวกอาวุธ +${n} → +${n+1}`,d:`ค่าใช้จ่าย ${cost} G (สูงสุด +5)`,icon:'atk',btn:`ตีบวก ${cost} G`,f:()=>{if(S.gold<cost)return forge('Gold ไม่พอ');S.gold-=cost;S.plus=n+1;save();forge('ตีบวกสำเร็จ +'+S.plus)}}:{t:S.w?'ตีบวกสูงสุดแล้ว':'ยังไม่มีอาวุธ',d:S.w?'อาวุธเป็น +5':'สวมอาวุธก่อน',icon:'atk'});
+const RECIPES=[{n:'Uncommon',ri:1,mats:{slime:5},gold:200},{n:'Rare',ri:2,mats:{wolf:5,bat:5},gold:800},{n:'Epic',ri:3,mats:{goblin:10,wolf:5},gold:2000},{n:'Legendary',ri:4,mats:{boss:1,big:3},gold:6000},{n:'Mythic',ri:5,mats:{boss:3,big:5,snow:10},gold:20000}];
+const enhRate=n=>Math.max(30,95-n*13);
+function failRoll(n){if(n==0)return'stay';const r=Math.random();if(n>=3&&r<.15)return'break';if(n>=2&&r<.3)return'drop2';if(r<.7)return'drop1';return'stay'}
+function recover(id){if(S.gold<1000)return forge('Gold ไม่พอ (ต้องใช้ 1,000 G)');bag();if(S.inv.length>=60)return forge('กระเป๋าเต็ม');S.gold-=1000;S.inv.push(id);S.wp=S.wp||{};S.wp[id]=(S.bk&&S.bk[id])||0;delete S.bk[id];save();forge('กู้คืนไอเทมสำเร็จ')}
+function discard(id){delete S.bk[id];save();forge('ไม่กู้คืนแล้ว ไอเทมนี้หายถาวร')}
+function forge(m){qInit();S.wp=S.wp||{};S.bk=S.bk||{};const n=S.plus||0,cost=(n+1)*100,cards=[];
+cards.push(S.w&&n<5?{t:`ตีบวกอาวุธ +${n} → +${n+1}`,d:`โอกาสสำเร็จ ${enhRate(n)}% | ล้มเหลวอาจคงเดิม ลดระดับ หรืออาวุธแตก | ค่าใช้จ่าย ${cost} G`,icon:'atk',btn:`ตีบวก ${cost} G`,f:()=>{if(S.gold<cost)return forge('Gold ไม่พอ');S.gold-=cost;
+if(Math.random()*100<enhRate(n)){S.plus=n+1;S.wp[S.eq.weapon]=S.plus;save();return forge('ตีบวกสำเร็จ +'+S.plus)}
+const r=failRoll(n);let msg;if(r=='break'){const id=S.eq.weapon;delete S.eq.weapon;S.w=0;S.inv=S.inv.filter(x=>x!=id);S.bk[id]=n;S.plus=0;msg=`อาวุธแตก! (เคยเป็น +${n}) กู้คืนได้ด้วย 1,000 G`}
+else{const to=r=='drop2'?Math.max(0,n-2):r=='drop1'?Math.max(0,n-1):n;S.plus=to;S.wp[S.eq.weapon]=to;msg=r=='stay'?'ตีบวกล้มเหลว ระดับคงเดิม':`ตีบวกล้มเหลว ลดเหลือ +${to}`}
+save();forge(msg)}}:{t:S.w?'ตีบวกสูงสุดแล้ว':'ยังไม่มีอาวุธ',d:S.w?'อาวุธเป็น +5':'สวมอาวุธก่อน',icon:'atk'});
 ELEMS.forEach(el=>{const cur=wEl()===el;cards.push({t:el,d:cur?'ใส่อยู่ตอนนี้ (เห็นเอฟเฟกต์ตอนตี)':'ค่าใช้จ่าย 300 G ต่ออาวุธ 1 ชิ้น',icon:'aoe',on:cur,btn:cur?'':'ใส่ธาตุ 300 G',f:()=>{if(!S.w)return forge('ต้องสวมอาวุธก่อน');if(S.gold<300)return forge('Gold ไม่พอ');S.gold-=300;S.el=S.el||{};S.el[S.eq.weapon]=el;save();forge('ใส่'+el+'ให้อาวุธแล้ว')}})});
+const dmg=Object.values(S.eq||{}).reduce((a,id)=>a+(100-durOf(id)),0);
+cards.push({t:'ซ่อมอุปกรณ์ที่สวมอยู่',d:dmg?`ความเสียหายรวม ${dmg} จุด | ค่าซ่อม ${dmg*3} G`:'ทุกชิ้นสมบูรณ์',icon:'head',btn:dmg?'ซ่อม':'',f:()=>{if(S.gold<dmg*3)return forge('Gold ไม่พอซ่อม');S.gold-=dmg*3;Object.keys(S.eq||{}).forEach(k=>{S.dur=S.dur||{};S.dur[S.eq[k]]=100});save();forge('ซ่อมอุปกรณ์เรียบร้อย')}});
+Object.keys(S.bk).forEach(id=>{const i=ITEMS[id];cards.push({t:'ไอเทมแตก: '+(i?i.n:id),d:`เคยเป็น +${S.bk[id]} | กู้คืน 1,000 G หรือทิ้งถาวร`,icon:SI[i&&i.slot]||'atk',col:i&&i.rc,btn:'ต้องการกู้คืน (1,000 G)',f:()=>recover(id),btn2:'ไม่ต้องกู้คืน',f2:()=>discard(id)})});
+cards.push({t:'คราฟต์อุปกรณ์',d:'ใช้วัตถุดิบจากดรอปและ Gold ผู้สร้างจะถูกบันทึกบนอุปกรณ์',icon:'aoe',btn:'เปิดสูตร',f:()=>craft()});
 sheet('ร้านตีบวก',m||`อาวุธ +${n} | ธาตุ: ${wEl()||'ไม่มี'} | Gold ${S.gold}`,cards)}
+function craft(m){qInit();bag();S.mat=S.mat||{};
+sheet('คราฟต์อุปกรณ์',m||`Gold ${S.gold} | ผู้สร้างจะแสดงบนอุปกรณ์`,RECIPES.map(r=>{const need=Object.entries(r.mats).map(([k,v])=>`${MATS[k][0]} ${S.mat[k]||0}/${v}`).join(', ');const ok=Object.entries(r.mats).every(([k,v])=>(S.mat[k]||0)>=v)&&S.gold>=r.gold;
+return{t:`คราฟต์ระดับ ${r.n}`,d:`วัตถุดิบ: ${need} | Gold ${r.gold}`,icon:'aoe',on:ok,btn:'คราฟต์',f:()=>{if(!ok)return craft('วัตถุดิบหรือ Gold ไม่พอ');if(S.inv.length>=60)return craft('กระเป๋าเต็ม');Object.entries(r.mats).forEach(([k,v])=>S.mat[k]-=v);S.gold-=r.gold;const it=makeItem(r.ri);it.cr=name;S.gi=S.gi||{};S.gi[it.id]=it;ITEMS[it.id]=it;S.inv.push(it.id);save();craft('คราฟต์สำเร็จ: '+it.n+' ('+r.n+') โดย '+name)}}}))}
 const DUNGEONS=[
 {n:'ถ้ำสไลม์',th:'cave',diff:'ง่าย',lv:1,m:['slime','slime'],hp:1,atk:1,r:1},
 {n:'ป่าค้างคาว',th:'forest',diff:'ง่าย',lv:2,m:['bat','bat'],hp:1,atk:1.1,r:1.2},
@@ -373,7 +389,7 @@ const prim=GPRIM[slot];st[prim]=Math.round(val(prim)*1.2);const sec=gpick(keys.f
 const abs=['ls','mp','rf'],ab=[];for(let k=0;k<R.ab;k++){let a;do{a=gpick(abs)}while(ab.includes(a));ab.push(a)}
 const id='g'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 return{id,n:gpick(GSLOT[slot])+gpick(GSUF),slot,rar:R.n,rc:R.c,col:R.c,job,lv,...st,ab,w:slot=='weapon'?(ri>=3?2:1):0,price:Math.round(base*R.mul*10)}}
-function detail(i){const L=[`อาชีพ: ${i.job||'ทั่วไป'}`,`ระดับ: ${i.rar}`,`สวมได้ Lv.${i.lv}`,`HP ${i.hp||0}`,`MP ${i.mp||0}`,`ATK ${i.atk||0}`,`DEF ${i.def||0}`,`AGI ${i.spd||0}`,`CRI ${i.cri||0}%`];if(i.ab&&i.ab.length)L.push('พิเศษ: '+i.ab.map(a=>ABIL[a]).join(', '));return L.join(' | ')}
+function detail(i){const L=[`อาชีพ: ${i.job||'ทั่วไป'}`,`ระดับ: ${i.rar}`,`สวมได้ Lv.${i.lv}`,`HP ${i.hp||0}`,`MP ${i.mp||0}`,`ATK ${i.atk||0}`,`DEF ${i.def||0}`,`AGI ${i.spd||0}`,`CRI ${i.cri||0}%`];if(i.ab&&i.ab.length)L.push('พิเศษ: '+i.ab.map(a=>ABIL[a]).join(', '));if(i.cr)L.push('ผู้สร้าง: '+i.cr);return L.join(' | ')}
 function roll(n){const cost=n==10?10000:1000;if(S.gold<cost)return gacha('Gold ไม่พอ');bag();if(S.inv.length+n>60)return gacha('กระเป๋าเต็ม (60 ช่อง) ขายของก่อน');S.gold-=cost;bag();S.gi=S.gi||{};const got=[];for(let k=0;k<n;k++){const it=makeItem();S.gi[it.id]=it;ITEMS[it.id]=it;S.inv.push(it.id);got.push(it)}save();gacha('ได้รับ '+n+' ชิ้น',got)}
 let SHOW=null;
 function showcase(){SHOW=SHOW||[makeItem(4,'body'),makeItem(5,'weapon'),makeItem(4,'back')];return `<div class="showcase">${SHOW.map((it,k)=>`<div class="sc${k==1?' mid':''}" style="color:${it.rc};border-color:${it.rc};box-shadow:0 0 ${k==1?24:10}px ${it.rc}88">${icon(SI[it.slot])}<b>${it.n}</b><small>${it.rar} | Lv.${it.lv}</small></div>`).join('')}</div>`}
@@ -381,11 +397,41 @@ function gacha(m,res){const cards=(res||[]).map(i=>({col:i.rc,t:i.n,d:SLOT[i.slo
 sheet('กาชาอุปกรณ์',m||`Gold ${S.gold} | 1 ครั้ง 1,000 G | 10 ครั้ง 10,000 G`,[{t:'สุ่ม 1 ครั้ง',d:'ราคา 1,000 G',icon:'pot',btn:'สุ่ม',f:()=>roll(1)},{t:'สุ่ม 10 ครั้ง',d:'ราคา 10,000 G',icon:'aoe',btn:'สุ่ม',f:()=>roll(10)},...cards]);
 const el=$('sheet'),box=document.createElement('div');box.innerHTML=showcase();el.insertBefore(box.firstChild,el.children[3]||null)}
 function sell(m){bag();S.mat=S.mat||{};sheet('ร้านรับซื้อ',m||`Gold ${S.gold} (รับซื้อครึ่งราคา)`,[...S.inv.map(id=>{const i=ITEMS[id];const worn=Object.values(S.eq||{}).includes(id)||lk(id);return{col:i.rc,t:i.n,d:stat(i)+(worn?' | ไม่สามารถขาย (ล็อกหรือกำลังสวมอยู่)':''),icon:SI[i.slot],btn:worn?'ล็อก':'ขาย '+i.price/2+' G',f:()=>{if(worn)return sell('ขายไม่ได้: ไอเทมล็อกหรือกำลังสวมอยู่');S.inv.splice(S.inv.indexOf(id),1);S.gold+=i.price/2;save();dress();sell('ขายแล้ว: '+i.n)}}}),...Object.keys(S.mat).filter(k=>MATS[k]&&S.mat[k]>0).map(k=>({t:MATS[k][0]+' x'+S.mat[k],d:'ของดรอป ขายทั้งหมด',icon:'aoe',btn:'ขาย '+MATS[k][1]*S.mat[k]+' G',f:()=>{S.gold+=MATS[k][1]*S.mat[k];S.mat[k]=0;save();sell('ขายแล้ว')}})),{t:'ยา '+S.pot+' ขวด',d:'ขวดละ 15 G',icon:'pot',btn:S.pot?'ขาย 1':'',f:()=>{S.pot--;S.gold+=15;save();sell()}}])}
-function guild(m){const join=g=>()=>{S.guild=g;save();send();guild()};
-if(S.guild)return sheet('กิลด์ '+S.guild,'สมาชิกที่ออนไลน์',[{t:name,d:'คุณ',on:1,btn:'ออกจากกิลด์',f:join('')},...peers.filter(p=>p.presence.guild===S.guild).map(p=>({t:String(p.presence.name).slice(0,14),d:String(p.presence.job)}))]);
-const list=[...new Set(peers.map(p=>String(p.presence.guild||'').slice(0,12)).filter(Boolean))];
-sheet('กิลด์',m||'สร้างกิลด์ใช้ 5,000 Gold หรือเข้าร่วมกิลด์ของคนที่ออนไลน์',list.map(g=>({t:g,d:'กิลด์ที่มีสมาชิกออนไลน์',btn:'เข้าร่วม',f:join(g)})));
-const i=document.createElement('input');i.placeholder='ชื่อกิลด์';i.maxLength=12;const c=document.createElement('button');c.textContent='สร้างกิลด์ 5,000 G';c.onclick=()=>{const g=i.value.trim();if(!g)return guild('ใส่ชื่อกิลด์ก่อน');if(S.gold<5000)return guild('Gold ไม่พอ');S.gold-=5000;join(g)()};$('sheet').append(i,c)}
+const gCap=lv=>3+2*lv;let chatRef=null,chatFn=null;
+function goffChat(){if(chatRef&&chatFn)chatRef.off('value',chatFn);chatRef=null;chatFn=null}
+function guildExp(n){if(!S.guild||!online||!myId)return;firebase.database().ref('guilds/'+S.guild).transaction(g=>{if(!g||g.lv>=10)return;let e=(g.exp||0)+n,lv=g.lv||1;while(lv<10&&e>=lv*200){e-=lv*200;lv++}return Object.assign({},g,{lv,exp:e})}).catch(()=>{})}
+async function guild(m){goffChat();menu=true;const el=$('sheet');el.style.display='block';el.textContent='';
+const add=(tag,text,p=el)=>{const e=document.createElement(tag);e.textContent=text;p.append(e);return e};
+add('button','✕ ปิด').onclick=()=>{goffChat();el.style.display='none';town()};add('h2','กิลด์');
+if(!online||!myId){add('p','ต้องเชื่อมต่อออนไลน์ก่อนใช้กิลด์ (มุมซ้ายบนต้องขึ้น "ออนไลน์")');return}
+if(m)add('p',m);
+const db=firebase.database();
+if(!S.guild){const inp=document.createElement('input');inp.placeholder='ชื่อกิลด์ (3-12 ตัว)';inp.maxLength=12;el.append(inp);
+add('p','สร้างกิลด์ใช้ 5,000 G (เริ่มที่ Lv.1 รับได้ 5 คน เพิ่ม Lv. ละ 2 คน)');
+const cb=add('button','สร้างกิลด์ 5,000 G');cb.onclick=async()=>{const g=inp.value.trim();if(g.length<3)return guild('ชื่ออย่างน้อย 3 ตัว');if(S.gold<5000)return guild('Gold ไม่พอ');
+const res=await db.ref('guilds/'+g).transaction(v=>v===null?{lv:1,exp:0,leader:myId,mem:{[myId]:{n:name,ts:Date.now()}}}:undefined);
+if(!res.committed)return guild('มีกิลด์ชื่อนี้แล้ว');S.gold-=5000;S.guild=g;save();send();guild('สร้างกิลด์ '+g+' สำเร็จ')};
+add('h3','คำเชิญ');const iv=(await db.ref('invites/'+myId).once('value')).val()||{};
+const keys=Object.keys(iv);if(!keys.length)add('small','ยังไม่มีคำเชิญ');
+keys.forEach(g=>{const row=add('div',`จาก ${iv[g].from} เข้ากิลด์ ${g}`);const a=add('button','เข้าร่วม',row);a.onclick=async()=>{const r=await db.ref('guilds/'+g).transaction(x=>{if(!x)return;const k=Object.keys(x.mem||{}).length;if(k>=gCap(x.lv||1))return;x.mem=Object.assign({},x.mem,{[myId]:{n:name,ts:Date.now()}});return x});
+if(!r.committed)return guild('เข้าไม่ได้ (กิลด์เต็มหรือไม่มีแล้ว)');db.ref('invites/'+myId+'/'+g).remove();S.guild=g;save();send();guild('เข้าร่วม '+g+' แล้ว')};
+const d=add('button','ปฏิเสธ',row);d.onclick=()=>{db.ref('invites/'+myId+'/'+g).remove();guild('ปฏิเสธคำเชิญแล้ว')}});
+return}
+const g=(await db.ref('guilds/'+S.guild).once('value')).val();
+if(!g){S.guild='';save();send();return guild('กิลด์นี้ถูกยกเลิกแล้ว')}
+const mem=Object.entries(g.mem||{}),cap=gCap(g.lv),isL=g.leader==myId;
+add('h3',`${S.guild} | Lv.${g.lv}/10 | EXP ${g.exp||0}/${g.lv>=10?'MAX':g.lv*200} | สมาชิก ${mem.length}/${cap}`);
+add('h3','สมาชิก');mem.forEach(([u,v])=>add('div',`${u==g.leader?'👑 ':''}${v.n}${u==myId?' (คุณ)':''}`));
+if(mem.length<cap){add('h3','เชิญสมาชิก (ผู้เล่นที่ออนไลน์อยู่)');const off=peers.filter(p=>!mem.some(([u])=>u==p.peer));
+if(!off.length)add('small','ไม่มีผู้เล่นออนไลน์ที่ยังไม่อยู่ในกิลด์');
+off.forEach(p=>{const r=add('div',String(p.presence.name));add('button','เชิญ',r).onclick=async()=>{await db.ref('invites/'+p.peer+'/'+S.guild).set({from:name,ts:Date.now()});guild('ส่งคำเชิญถึง '+p.presence.name+' แล้ว')}})}
+add('h3','แชทกิลด์');const box=document.createElement('div');box.className='gchat';el.append(box);
+const ci=document.createElement('input');ci.placeholder='พิมพ์ข้อความ';ci.maxLength=120;el.append(ci);const sb=add('button','ส่ง');
+const send2=()=>{const t=ci.value.trim();if(!t)return;db.ref('gchat/'+S.guild).push({n:name,t,ts:Date.now()});ci.value=''};sb.onclick=send2;ci.onkeydown=e=>{if(e.key=='Enter')send2()};
+chatRef=db.ref('gchat/'+S.guild).limitToLast(40);chatFn=s=>{box.textContent='';Object.values(s.val()||{}).forEach(x=>{const d=document.createElement('div');d.textContent=x.n+': '+x.t;box.append(d)});box.scrollTop=box.scrollHeight};chatRef.on('value',chatFn);
+const lv=add('button','ออกจากกิลด์');lv.className='go';lv.onclick=async()=>{goffChat();const rest=mem.filter(([u])=>u!=myId);
+if(!rest.length)await db.ref('guilds/'+S.guild).remove();else{const up={['mem/'+myId]:null};if(isL)up.leader=rest[0][0];await db.ref('guilds/'+S.guild).update(up)}
+S.guild='';save();send();guild('ออกจากกิลด์แล้ว')}}
 const mates=()=>pt?peers.filter(p=>p.presence.pt===pt).slice(0,5):[];
 function party(m){const set=(v,msg)=>()=>{pt=v;send();party(msg)};
 if(pt){const names=[name,...mates().map(p=>String(p.presence.name).slice(0,14))];return panel(m||`ตี้ของ ${pt} (${names.length+(S.bots||0)}/6): ${names.join(', ')} + บอท ${S.bots||0}`,[['จ้างบอท 100G',hire],['นำบอทออก',unhire],['รีเฟรช',()=>party()],['ออกจากตี้',set('','ออกจากตี้แล้ว')],back])}
@@ -403,7 +449,7 @@ const SIC={dmg:'atk',dbl:'นักธนูขั้นต้น',aoe:'aoe',sel
 const jt=()=>{S.tree=S.tree||{};return S.tree[S.job]=S.tree[S.job]||{}},slv=i=>(jt()[i]||0)+(i?0:1),points=()=>S.lv-Object.values(jt()).reduce((a,b)=>a+b,0),pas=t=>TREE[S.job].reduce((a,k,i)=>a+(k[1]==t?k[3]*slv(i):0),0);
 const ITEMS={iron:{n:'ดาบเหล็ก',slot:'weapon',w:1,price:200},gold:{n:'ดาบทอง',slot:'weapon',w:2,price:800},cap:{n:'หมวกเกราะเหล็ก',slot:'head',hp:30,price:150,col:'#9aa6b8'},crown:{n:'มงกุฎนักรบ',slot:'head',hp:60,atk:4,price:700,col:'#ffd23f'},armor:{n:'เกราะเหล็ก',slot:'body',hp:60,price:300,col:'#8d97ab'},dragon:{n:'เกราะมังกร',slot:'body',hp:150,atk:8,price:1500,col:'#b0243c'},boots:{n:'รองเท้าสายลม',slot:'feet',spd:6,price:250,col:'#39d98a'},wings:{n:'ปีกเงา',slot:'back',atk:12,hp:40,price:2000,col:'#8a4fe0'}};
 const SI={weapon:'atk',weapon2:'atk',head:'head',body:'body',legs:'body',hands:'atk',feet:'feet',back:'back',neck:'neck',ring:'neck',earring:'neck'},SLOT={weapon:'อาวุธ 1',weapon2:'อาวุธ 2',head:'หมวก',body:'ชุดเกาะ',legs:'กางเกง',hands:'ถุงมือ',feet:'รองเท้า',back:'ปีก/ผ้าคลุม',neck:'สร้อย',ring:'แหวน',earring:'ต่างหู'},item=id=>Object.prototype.hasOwnProperty.call(ITEMS,id)?ITEMS[id]:null;
-const bag=()=>{if(!S.inv){S.inv=S.w>1?['iron','gold']:S.w?['iron']:[];S.eq=S.w?{weapon:S.w>1?'gold':'iron'}:{}}return S.inv},wear=k=>Object.values(S.eq||{}).reduce((a,id)=>a+(item(id)?.[k]||0),0);
+const bag=()=>{if(!S.inv){S.inv=S.w>1?['iron','gold']:S.w?['iron']:[];S.eq=S.w?{weapon:S.w>1?'gold':'iron'}:{}}return S.inv},wear=k=>Object.values(S.eq||{}).reduce((a,id)=>a+(durOf(id)>0?(item(id)?.[k]||0):0),0);
 const lk=id=>!!(S.lk&&S.lk[id]);
 function togLock(id){S.lk=S.lk||{};if(S.lk[id])delete S.lk[id];else S.lk[id]=true;save()}
 function wEl(){const w=S.eq&&S.eq.weapon;return w&&S.el&&S.el[w]||null}
@@ -416,7 +462,9 @@ else{for(let i=0;i<6;i++){const a=i*1.04;glowfx(new THREE.OctahedronGeometry(.18
 const stp=k=>(S.st&&S.st[k])||0;
 const defv=()=>wear('def')+stp('def')*2;
 const mpMax=()=>6+pas('pmp')+wear('mp')+wearAb('mp')+stp('mp');
-function wearAb(k){return Object.values(S.eq||{}).reduce((n,id)=>n+((item(id)?.ab||[]).includes(k)?1:0),0)}
+function wearAb(k){return Object.values(S.eq||{}).reduce((n,id)=>n+(durOf(id)>0&&(item(id)?.ab||[]).includes(k)?1:0),0)}
+const durOf=id=>S.dur&&S.dur[id]!=null?S.dur[id]:100;
+function wearDown(n){S.dur=S.dur||{};Object.values(S.eq||{}).forEach(id=>{S.dur[id]=Math.max(0,durOf(id)-n)});save()}
 function infoSheet(m){if(!S.apInit){S.ap=(S.ap||0)+(S.lv-1)*3;S.apInit=1;save()}
 const K=['hp','mp','atk','def','agi','cri'],LB={hp:'HP',mp:'MP',atk:'ATK',def:'DEF',agi:'AGI',cri:'CRI'},P={hp:'+10 HP',mp:'+1 MP',atk:'+2 ATK',def:'+2 DEF',agi:'+1 AGI',cri:'+1% CRI'};
 const cur=`Lv.${S.lv} | HP ${maxHp()} | MP ${mpMax()} | ATK ${atk()} | DEF ${defv()} | AGI ${13+wear('spd')+stp('agi')} | CRI ${wear('cri')+stp('cri')}%`;
@@ -456,11 +504,11 @@ cards.forEach(c=>{const d=add('div','');d.className='card'+(c.on?' on':'');if(c.
 function skills(m){sheet('สกิลสาย '+S.job,m||`แต้มคงเหลือ ${points()} (แต่ละสายมีแต้มของตัวเอง เท่ากับเลเวล)`,TREE[S.job].map((k,i)=>{const cap=k[5]||5,need=k[6]||0,L=slv(i),locked=S.lv<need;return{t:`${k[0]} Lv.${L}/${cap}`,d:DESC[k[1]]+(k[4]?` (${k[4]} MP)`:'')+(need?` | ปลดล็อกที่ Lv.${need}`:''),icon:SIC[k[1]],on:L>0,btn:L<cap?(locked?'ล็อก':'อัป'):'',f:()=>{if(locked)return skills('ต้องถึง Lv.'+need+' ก่อน');if(points()<1)return skills('แต้มไม่พอ เลเวลอัปเพื่อรับแต้ม');if(L>=cap)return;jt()[i]=(jt()[i]||0)+1;save();skills()}}}))}
 const stat=i=>i.rar?detail(i):[i.hp&&'HP +'+i.hp,i.atk&&'โจมตี +'+i.atk,i.spd&&'ความเร็ว +'+i.spd,i.w&&'โจมตี +'+[0,8,22][i.w]].filter(Boolean).join(' ');
 const PDOLL=['head','neck','earring','ring','back','body','hands','weapon','weapon2','legs','feet'];
-function unequip(sl){if(!S.eq||!S.eq[sl])return;delete S.eq[sl];if(sl=='weapon')S.w=0;save();dress();send()}
+function unequip(sl){if(!S.eq||!S.eq[sl])return;if(sl=='weapon'){S.wp=S.wp||{};S.wp[S.eq[sl]]=S.plus||0;S.plus=0;S.w=0}delete S.eq[sl];save();dress();send()}
 function equipTog(id,tab){const i=ITEMS[id];if(!i)return;if(Object.values(S.eq||{}).includes(id))return unequip(i.slot);
 if(S.lv<(i.lv||0))return inventory('ต้องถึง Lv.'+i.lv+' ก่อนสวมใส่',tab,id);
 if(i.job&&i.job!='ทั่วไป'&&i.job!=S.job)return inventory('อาชีพนี้สวมไม่ได้ ต้องเป็น '+i.job,tab,id);
-S.eq=S.eq||{};S.eq[i.slot]=id;if(i.slot=='weapon')S.w=i.w;save();dress();send()}
+S.eq=S.eq||{};if(i.slot=='weapon'){if(S.eq.weapon){S.wp=S.wp||{};S.wp[S.eq.weapon]=S.plus||0}S.plus=(S.wp&&S.wp[id])||0;S.w=i.w}S.eq[i.slot]=id;save();dress();send()}
 function inventory(m,tab,sel){bag();const T=tab||'all',el=$('sheet');el.style.display='block';el.textContent='';menu=true;
 const add=(tag,text,p=el)=>{const e=document.createElement(tag);e.textContent=text;p.append(e);return e};
 add('button','✕ ปิด').onclick=()=>{el.style.display='none';town()};add('h2','ช่องเก็บของ');
@@ -480,7 +528,7 @@ t.innerHTML=icon(SI[i.slot]);t.append(i.n);if(on){const e=document.createElement
 if(!list.length&&T!='pot'){const e=add('small','ว่างเปล่า',el)}
 const det=document.createElement('div');det.className='detail';el.append(det);
 if(sel0&&S.inv.includes(sel)){const i=sel0,worn=Object.values(S.eq||{}).includes(sel),lock=lk(sel);
-det.innerHTML=`<b style="color:${i.rc||'#fff'}">${i.n}</b><small>${SLOT[i.slot]||''} | ${i.rar||'ทั่วไป'}</small><p>${i.rar?detail(i):stat(i)}</p>`;
+det.innerHTML=`<b style="color:${i.rc||'#fff'}">${i.n}</b><small>${SLOT[i.slot]||''} | ${i.rar||'ทั่วไป'}</small><p>${i.rar?detail(i):stat(i)}</p><small>ทนทาน ${durOf(sel)}/100</small>`;
 const r=document.createElement('div');r.className='row';det.append(r);
 const b1=add('button',worn?'ถอด':'สวมใส่',r);b1.onclick=()=>equipTog(sel,T);
 const b2=add('button',lock?'ปลดล็อก':'ล็อก',r);b2.onclick=()=>{togLock(sel);inventory(null,T,sel)};
@@ -526,7 +574,7 @@ setInterval(()=>{if(!myRef||!S||!me)return;const l=pt&&pt!==name?(peers.find(p=>
 function mirror(v,lead){if(!v){if(foe&&foe.mirror)end('หัวหน้าออกจากการต่อสู้');return}if(!(v.members||[]).includes(myId)||v.id===doneId)return;let b=foe;
 if(!b){if(v.done)return;$('sheet').style.display='none';menu=true;bag();const units=v.u.map(d=>Object.assign({},d,{me:d.uid===myId,m:d.uid===myId?me:d.a?figure(d.look||{},num(d.w,2),d.j,d.eq):mon(d.t)}));b=foe={mirror:true,th:v.th,id:v.id,units,q:[],round:v.round,boss:v.boss,mp:6,chain:0,back:me.position.clone()};buildArena(v.th||'temple');place(units,v.boss);shots(units);$('panel').className='bt';if(v.boss)units[units.length-1].m.scale.setScalar(1.25)}
 if(b.id!==v.id)return;b.round=v.round;v.u.forEach((d,i)=>{const u=b.units[i];if(d.hp<u.hp){burst(u,'dmg');pop('-'+(u.hp-d.hp),u.m.position.clone().setY(2.2),'#ffe14d')}else if(d.hp>u.hp){burst(u,'heal')}u.hp=d.hp;u.mp=d.mp;u.m.visible=d.hp>0||!!u.me;if(u.me)b.mp=d.mp});
-if(v.done){doneId=v.id;let t=v.done;if(v.win){const w=v.win;S.gold+=w.g;S.xp+=w.xp;S.kill+=w.ts.length;w.ts.forEach(questKill);while(S.xp>=S.lv*60){S.xp-=S.lv*60;S.lv++;S.ap=(S.ap||0)+3}t=`ชนะ! ได้ ${w.g} Gold${loot(w.ts)}`}return end(t)}
+if(v.done){doneId=v.id;let t=v.done;if(v.win){const w=v.win;S.gold+=w.g;S.xp+=w.xp;S.kill+=w.ts.length;w.ts.forEach(questKill);guildExp(10+w.ts.length*2);while(S.xp>=S.lv*60){S.xp-=S.lv*60;S.lv++;S.ap=(S.ap||0)+3}t=`ชนะ! ได้ ${w.g} Gold${loot(w.ts)}`}return end(t)}
 const btn=[];if(v.turn===myId){const act=i=>()=>{firebase.database().ref(`battles/${lead}/act/${myId}`).set({seq:v.seq,i});status('ส่งคำสั่งแล้ว',[leave])};btn.push(['โจมตี',act(-1),'atk']);TREE[S.job].forEach(([n,type,,,cost],i)=>{if(cost&&slv(i)&&b.mp>=cost)btn.push([`${n} (${cost} MP)`,act(i),SIC[type]])})}
 const leave=['ออกจากการต่อสู้',()=>{doneId=b.id;end('ออกจากการต่อสู้')},'run'];btn.push(leave);status((v.turn===myId?'ตาของคุณ! | ':'')+(v.log||''),btn)}
 const alive=a=>foe.units.filter(u=>!!u.a==a&&u.hp>0),pick=l=>l[Math.random()*l.length|0],weak=()=>alive(true).sort((x,y)=>x.hp/x.max-y.hp/y.max)[0];
@@ -547,7 +595,7 @@ function shots(units){const r=new THREE.WebGLRenderer({alpha:true,antialias:true
 units.filter(u=>u.a).forEach(u=>{const p=u.m.parent,pos=u.m.position.clone(),ry=u.m.rotation.y;sc.add(u.m);u.m.position.set(0,0,0);u.m.rotation.y=0;r.render(sc,c);u.img=r.domElement.toDataURL();p.add(u.m);u.m.position.copy(pos);u.m.rotation.y=ry});r.dispose();r.forceContextLoss()}
 function status(t,btns,turn){const b=foe;push(b,turn||'',t);const order=b.q.filter(u=>u.hp>0).map((u,i)=>(i?'':'▶ ')+u.n).join(' › ');panel(`รอบ ${b.round} | ลำดับ: ${order}\n${t}\nMP ${b.mp}`,btns);const p=$('panel');p.style.whiteSpace='pre-line';if(btns.length>1&&p.querySelector('button'))p.querySelector('button').classList.add('big');
 const row=document.createElement('div');row.className='units';b.units.filter(u=>u.a).forEach(u=>{const d=document.createElement('div');d.className='un'+(u===b.q[0]?' now':'');const im=document.createElement('img');im.src=u.img;const bar=document.createElement('i'),fill=document.createElement('b');fill.style.width=u.hp/u.max*100+'%';bar.append(fill);d.append(im,u.n,bar,u.hp+'');row.append(d)});p.append(row)}
-function next(b,log){if(foe!==b)return;b.fx='';if(!alive(false).length){const n=b.units.filter(u=>!u.a).length,g=Math.round((b.boss?600:n*(15+S.lv*6))*(1+mates().length*.1)*buff().g*(b.dg?b.dg.r:1));b.win={g,xp:b.boss?400:n*(25+S.lv*4),ts:b.units.filter(u=>!u.a).map(u=>u.t)};const dr=loot(b.win.ts);b.win.ts.forEach(questKill);S.gold+=g;S.xp+=b.boss?400:n*(25+S.lv*4);while(S.xp>=S.lv*60){S.xp-=S.lv*60;S.lv++;S.ap=(S.ap||0)+3}if(b.tower){const c=S.floor||1;S.floor=c+1;S.gold+=c*30;return end(`ผ่านชั้น ${c}! ได้ ${g+c*30} Gold${dr}`)}return end(`ชนะ! ได้ ${g} Gold${dr}`)}
+function next(b,log){if(foe!==b)return;b.fx='';if(!alive(false).length){const n=b.units.filter(u=>!u.a).length,g=Math.round((b.boss?600:n*(15+S.lv*6))*(1+mates().length*.1)*buff().g*(b.dg?b.dg.r:1));b.win={g,xp:b.boss?400:n*(25+S.lv*4),ts:b.units.filter(u=>!u.a).map(u=>u.t)};const dr=loot(b.win.ts);b.win.ts.forEach(questKill);guildExp(10+b.win.ts.length*2);S.gold+=g;S.xp+=b.boss?400:n*(25+S.lv*4);while(S.xp>=S.lv*60){S.xp-=S.lv*60;S.lv++;S.ap=(S.ap||0)+3}if(b.tower){const c=S.floor||1;S.floor=c+1;S.gold+=c*30;return end(`ผ่านชั้น ${c}! ได้ ${g+c*30} Gold${dr}`)}return end(`ชนะ! ได้ ${g} Gold${dr}`)}
 if(!b.units.some(u=>(u.me||u.mate)&&u.hp>0))return end('คุณล้มแล้ว กลับเข้าเมือง');
 b.q=b.q.filter(u=>u.hp>0);if(!b.q.length){b.round++;b.units.forEach(x=>{if(x.me&&x.rf&&x.hp>0)heal(x,x.max*.03*x.rf)});b.q=b.units.filter(u=>u.hp>0).sort((x,y)=>y.spd-x.spd)}
 const u=b.q[0],done=m=>{b.q.shift();next(b,m)};
@@ -563,7 +611,7 @@ if(type=='aoe'||type=='ult'){alive(false).forEach(t=>hit(u,t,p));return `${n}! �
 if(type=='self')heal(u,u.max*p);else if(type=='heal')heal(weak(),u.atk*p);else alive(true).forEach(t=>heal(t,t.max*p));return `${n}! ฟื้นพลังชีวิต`}),SIC[type]])});
 btn.push([`ยา (${S.pot})`,()=>{if(!S.pot)return mine(b,'ยาหมด',done);S.pot--;heal(u,u.max*.5);done('คุณดื่มยา')},'pot'],['หนี',()=>end('หนีออกมาแล้ว'),'run']);
 if(es.length>1)es.forEach(t=>btn.push([(t===b.t?'🎯 ':'เล็ง ')+t.n,()=>{b.t=t;mine(b,log,done)}]));status(log+' | ตาของคุณ',btn)}
-function end(t){const b=foe;if(!b)return;if(!b.mirror){S.bots=b.units.filter(u=>u.bot&&u.hp>0).length;push(b,'',t,t)}else menu=false;b.units.forEach(u=>{if(!u.me)scene.remove(u.m)});me.position.copy(b.back);target.copy(b.back);foe=null;$('panel').style.whiteSpace='';$('panel').className='';save();town(t)}
+function end(t){const b=foe;if(!b)return;if(!b.durDone){b.durDone=1;wearDown(2)}if(!b.mirror){S.bots=b.units.filter(u=>u.bot&&u.hp>0).length;push(b,'',t,t)}else menu=false;b.units.forEach(u=>{if(!u.me)scene.remove(u.m)});me.position.copy(b.back);target.copy(b.back);foe=null;$('panel').style.whiteSpace='';$('panel').className='';save();town(t)}
 let myRef=null,myId='',sent='';
 async function connect(){if(!FIREBASE_CONFIG.apiKey||!window.firebase)return;try{
 myId=firebase.auth().currentUser.uid;const db=firebase.database(),all=db.ref('players');myRef=all.child(myId);
@@ -592,7 +640,7 @@ $('boss').style.display=foe?'block':'none';if(foe){const e=foe.units.filter(u=>!
 if(foe)foe.units.forEach((u,i)=>{if(!u.me&&u.hp>0)spot('u'+i,u.x,u.z,`${u.n}\n❤ ${u.hp}/${u.max}`,u.t=='boss'?1.5:-.6)});
 for(const id in others)if(!seen[id]){scene.remove(others[id].g);delete others[id]}
 for(const id in tags)if(!seen[id]){tags[id].remove();delete tags[id]}
-$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 26${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
+$('hud').textContent=`${new Date().toLocaleTimeString('th-TH')} ${batt}\nLv.${S.lv} XP ${S.xp}/${S.lv*60}\nGold ${S.gold}\n${online?'ออนไลน์ '+(peers.length+1)+' คน':'ออฟไลน์ (ตรวจการตั้งค่า Firebase)'}\nVersion 28${pt&&pt!==name?' | ลูกตี้ของ '+pt:pt?' | หัวหน้าตี้':''}`;
 const c=$('mini').getContext('2d');c.fillStyle='#79b56a';c.fillRect(0,0,90,90);const dot=(x,z,col)=>{c.fillStyle=col;c.fillRect(45+x*3-2,45+z*3-2,5,5)};[[-8,-7],[8,-7],[-8,7],[8,7]].forEach(a=>dot(...a,'#555'));peers.forEach(p=>dot(+p.presence.x||0,+p.presence.z||0,'#fff'));const m=at>=0?{x:PLACES[at].d[0],z:PLACES[at].d[1]}:foe?foe.back:me.position;dot(m.x,m.z,'#c8413b');
 fxTick();ren.render(scene,cam)}
 </script></body></html>
